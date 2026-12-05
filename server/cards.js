@@ -80,6 +80,32 @@ export const unseenEntries = (now, seen) => now.filter((k) => !seen.includes(k))
 // Those do not count as made: the entry gets its event thread like any other.
 const oldPrep = (e) => e.type === 'prep' && !/as an event/.test(e.how || '');
 
+// What a declined card means (Florian, 06-12-2026): "when i decline with no reasoning,
+// this mostly means you can offer again, and if i name reasons that might mean that rather
+// not propose again (depending on the content of course)". So a card declined without a
+// reason may come back once a while has passed; one declined with a reason may come back
+// after the same while only if the reason allows it, which the run judges from the words.
+// Anything accepted or opened as a chat never comes back.
+export const AGAIN_DAYS = 21;
+const day = (ts) => new Date(ts).toISOString().slice(0, 10).split('-').reverse().join('-');
+export function cardHistory(entries, now = Date.now()) {
+  const latest = new Map();
+  for (const e of entries) if (e?.key) latest.set(e.key, e);
+  const blocked = new Set();
+  const lines = [];
+  for (const e of latest.values()) {
+    const again = (e.ts || 0) + AGAIN_DAYS * 86_400_000;
+    const open = e.outcome === 'declined' && now >= again;
+    if (!open) blocked.add(e.key);
+    let note;
+    if (e.outcome !== 'declined') note = `${e.outcome}; never again`;
+    else if (!e.reason) note = open ? `declined on ${day(e.ts)} without a reason; may be offered again, ideally changed` : `declined on ${day(e.ts)} without a reason; may come back from ${day(again)}`;
+    else note = open ? `declined on ${day(e.ts)}; he wrote: ${e.reason}; offer again only if that reason no longer holds or the new card answers it` : `declined on ${day(e.ts)}; he wrote: ${e.reason}`;
+    lines.push(`- ${e.key} (${note}): ${e.title}`);
+  }
+  return { blocked, lines };
+}
+
 export function readCardLog() {
   try {
     return fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -178,6 +204,28 @@ function startWork(card, text, lead) {
   return thread;
 }
 
+// A card he does not understand well enough to send (Florian, 06-12-2026: "sometimes i
+// decline because i dont understand enough to feel confident to send"): a chat with the
+// card's text in it as a file, Put in Gmail and Send included, and Claude starting with
+// what he needs to know. His reason, if he wrote one, is his question.
+function startChat(card, question) {
+  const thread = store.copyThread(card.id, { title: card.title });
+  if (!thread) return null;
+  // Only the card's files came along (a card has no conversation): not a spin-off.
+  store.updateThread(thread.id, { spunFrom: '', spunTitle: '', spunAt: 0, fromCard: card.id });
+  const c = card.card || {};
+  const what = c.channel === 'thread' ? 'a piece of work Claude proposed to do' : c.channel === 'mail' ? `a mail to ${c.to || 'someone'}` : c.channel === 'linkedin' ? `a LinkedIn note to ${c.to || 'someone'}` : `a message to ${c.to || 'someone'}`;
+  const lead = [
+    `Florian opened this chat from a card instead of accepting or declining it: ${what}, made by the app's card run. He does not yet understand it well enough to feel confident ${c.channel === 'thread' ? 'saying yes to it' : 'sending it'}.`,
+    `Why the card was made: ${c.why || '(not given)'}${c.link ? `\nTheir page: ${c.link}` : ''}${card.project ? `\nProject: ${card.project}` : ''}`,
+    question ? `His question: ${question}` : '',
+    `The text is the file ${CARD_FILE} in this thread's artifacts folder${c.channel === 'mail' ? ', a mail card with Put in Gmail and Send' : ''}. Revise that file when he asks for changes.`,
+    `Start with what he needs to decide: who ${c.channel === 'thread' ? 'or what it is about' : 'the person is'}, why this and why now, what it asks and what would follow from it, and what he would be committing to. Check the vault and his mail rather than guessing. Short, then let him ask.`,
+  ].filter(Boolean).join('\n\n');
+  runner.sendMessage(thread.id, lead, { auto: true });
+  return store.getThread(thread.id);
+}
+
 export async function makeCards({ cards: wantCards = true } = {}) {
   if (running) return cardsStatus();
   if (limitedUntil()) return cardsStatus(); // the usage limit is on: this round is skipped
@@ -192,7 +240,8 @@ export async function makeCards({ cards: wantCards = true } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   try {
     await brain.refresh();
-    const made = [...readCardLog().filter((e) => !oldPrep(e)).map((e) => `- ${e.key} (${e.outcome}${e.reason ? `; he wrote: ${e.reason}` : ''}): ${e.title}`), ...openCards().map((t) => `- ${t.card.key} (waiting for him now): ${t.title}`)];
+    const history = cardHistory(readCardLog().filter((e) => !oldPrep(e)));
+    const made = [...history.lines, ...openCards().map((t) => `- ${t.card.key} (waiting for him now): ${t.title}`)];
     const profile = (readPad('profile') || '').trim();
     const state = getState();
     const result = await runAgent({
@@ -219,7 +268,7 @@ export async function makeCards({ cards: wantCards = true } = {}) {
       mcpServers: !config.fake && google.googleConnected() ? { google: await google.buildGoogleServer() } : undefined,
     });
     if (result.error) throw new Error(result.error);
-    const known = new Set([...readCardLog().filter((e) => !oldPrep(e)).map((e) => e.key), ...openCards().map((t) => t.card.key), ...store.listThreads().filter((t) => t.event?.key).map((t) => t.event.key)]);
+    const known = new Set([...cardHistory(readCardLog().filter((e) => !oldPrep(e))).blocked, ...openCards().map((t) => t.card.key), ...store.listThreads().filter((t) => t.event?.key).map((t) => t.event.key)]);
     let count = 0;
     let preps = 0;
     const messages = [];
@@ -303,7 +352,11 @@ export function decideCard(thread, outcome, how = '', reason = '') {
   recordDecision(outcome, thread, { ...(change ? { edited: change } : {}), ...(reason ? { reason } : {}) });
   // An accepted proposal becomes the thread that does the work.
   let started = null;
-  if (outcome === 'accepted' && thread.card.type === 'proposal') {
+  if (outcome === 'discussed') {
+    started = startChat(thread, reason);
+    how = 'opened as a chat';
+    entry.how = how;
+  } else if (outcome === 'accepted' && thread.card.type === 'proposal') {
     started = startWork({ ...thread.card, title: thread.title, project: thread.project }, final,
       `Florian accepted this proposal of yours${edited ? ', after editing it' : ''}${reason ? ` (he added: ${reason})` : ''}. Do the work:`);
     how = 'started as a thread';

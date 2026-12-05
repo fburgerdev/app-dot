@@ -12,7 +12,7 @@ Write the profile from scratch; the earlier one is not given to you on purpose.
 - Patterns of kinds, projects, sizes and times of day, never a single thread or person: those have left the queue by the time the profile is read. "Opens chats he started himself before cards", not "replied to the Höner mail".
 - A line needs at least three threads behind it, or a reason he stated himself. When he stated a rule in a reason ("wait 10 days before chasing", "no chasing for conferences"), keep it in his words.
 - Say what it means for the order where you can: what he takes first, what he passes over, what he puts off, at which hours.
-- For cards: what he accepts, what he declines and why, what he changes before accepting.
+- For cards: what he accepts, what he declines and why, what he changes before accepting, what he opens as a chat to understand first. A decline without a reason mostly means "not now", not "never" (his rule, 06-12-2026): learn from the declines that come with a reason.
 - No advice, no praise, no guesses about why. Nothing a line of his own already says, and nothing that contradicts one.
 
 Reply with the bullet points only.

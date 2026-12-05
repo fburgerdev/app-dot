@@ -200,7 +200,7 @@ async function rank() {
 
 // ---------- learning ----------
 
-// One choice. `action` is replied | requeued | done | opened | moved | spun off | accepted | declined.
+// One choice. `action` is replied | requeued | done | opened | moved | spun off | accepted | declined | discussed (a card opened as a chat).
 export function recordDecision(action, thread, extra = {}) {
   const now = new Date();
   const entry = {
@@ -260,7 +260,7 @@ function kindStats(threads) {
   const by = new Map();
   for (const list of threads) {
     const k = kindName(list[0].kind);
-    if (!by.has(k)) by.set(k, { n: 0, first: 0, byHand: 0, outside: 0, requeued: 0, done: 0, accepted: 0, declined: 0, hours: new Array(24).fill(0) });
+    if (!by.has(k)) by.set(k, { n: 0, first: 0, byHand: 0, outside: 0, requeued: 0, done: 0, accepted: 0, declined: 0, discussed: 0, hours: new Array(24).fill(0) });
     const s = by.get(k);
     s.n++;
     const start = list[0];
@@ -271,6 +271,7 @@ function kindStats(threads) {
     if (list.some((d) => d.action === 'requeued')) s.requeued++;
     if (list.some((d) => d.action === 'done' || d.action === 'replied and closed')) s.done++;
     if (list.some((d) => d.action === 'accepted')) s.accepted++;
+    else if (list.some((d) => d.action === 'discussed')) s.discussed++;
     else if (list.some((d) => d.action === 'declined')) s.declined++;
   }
   return [...by.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, s]) => {
@@ -278,7 +279,7 @@ function kindStats(threads) {
     const bits = [`${k}: ${s.n} threads`, `taken when the queue put it first ${pct(s.first, s.n)}`, `opened by hand while something else was first ${pct(s.byHand, s.n)}`];
     if (s.outside) bits.push(`not in the queue when first touched (pinned, or opened from elsewhere) ${pct(s.outside, s.n)}`);
     if (s.requeued) bits.push(`requeued at least once ${pct(s.requeued, s.n)}`);
-    if (s.accepted + s.declined) bits.push(`accepted ${s.accepted}, declined ${s.declined}`);
+    if (s.accepted + s.declined + s.discussed) bits.push(`accepted ${s.accepted}, declined ${s.declined}${s.discussed ? `, opened as a chat ${s.discussed}` : ''}`);
     else bits.push(`closed ${pct(s.done, s.n)}`);
     if (busy) bits.push(`first touched mostly at ${busy}`);
     return `- ${bits.join(', ')}`;
@@ -299,9 +300,9 @@ function threadLines(threads, since) {
     const acts = [];
     for (const a of ['opened', 'replied', 'requeued', 'moved', 'spun off']) if (count(a)) acts.push(`${a} ${count(a)}×`);
     if (acts.length) bits.push(acts.join(', '));
-    const end = [...list].reverse().find((d) => ['done', 'replied and closed', 'accepted', 'declined'].includes(d.action));
+    const end = [...list].reverse().find((d) => ['done', 'replied and closed', 'accepted', 'declined', 'discussed'].includes(d.action));
     const span = Math.round((last.ts - first.ts) / 3_600_000);
-    if (end) bits.push(`${end.action === 'replied and closed' ? 'closed' : end.action} ${end.weekday} ${end.hour}h${span ? `, ${span < 48 ? `${span} h` : `${Math.round(span / 24)} d`} after first touch` : ''}`);
+    if (end) bits.push(`${end.action === 'replied and closed' ? 'closed' : end.action === 'discussed' ? 'opened as a chat' : end.action} ${end.weekday} ${end.hour}h${span ? `, ${span < 48 ? `${span} h` : `${Math.round(span / 24)} d`} after first touch` : ''}`);
     else bits.push('still open');
     if (list.some((d) => d.mood)) bits.push(`mood line "${list.find((d) => d.mood).mood}"`);
     lines.push({ ts: last.ts, text: `- ${bits.join(', ')}` });

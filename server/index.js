@@ -1174,8 +1174,8 @@ app.post('/api/threads/:id/card', (req, res) => {
   const thread = need(req, res);
   if (!thread) return;
   if (thread.kind !== 'card' || thread.state !== 'ready') return res.status(409).json({ error: 'This card has already been decided.' });
-  const outcome = req.body.outcome === 'accepted' ? 'accepted' : req.body.outcome === 'declined' ? 'declined' : null;
-  if (!outcome) return res.status(400).json({ error: 'Accept or decline.' });
+  const outcome = ['accepted', 'declined', 'discussed'].includes(req.body.outcome) ? req.body.outcome : null;
+  if (!outcome) return res.status(400).json({ error: 'Accept, decline or open it as a chat.' });
   const entry = cards.decideCard(thread, outcome, outcome === 'accepted' ? 'copied' : '', req.body.reason);
   res.json({ thread: store.getThread(thread.id), started: entry.started ? store.getThread(entry.started.id) : null });
 });

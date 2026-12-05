@@ -50,7 +50,9 @@ Open threads right now (do not duplicate these):
 
 {{profile}}
 
-## Already made (never make these again, whether he accepted or declined)
+## Already made
+
+Never make again what he accepted or opened as a chat, nor anything still waiting for him. A card he declined without a reason mostly means "not now": once the line says it may be offered again, you may make it again, ideally changed (another angle, a shorter text, a better moment), under the same key. A card he declined with a reason: read the reason. If it is against the thing itself (the person, the idea, the channel), never make it again, in any wording. If it was about timing, the wording or a detail that you can now fix, you may make it again once the line allows it.
 
 {{made}}
 

@@ -79,7 +79,7 @@ You can also ask for a spin-off in the message itself: "…also spin off a new t
 | Alt+S | Requeue |
 | Alt+X | Done: close this thread |
 | Alt+J / Alt+K | Next / previous thread in the inbox |
-| Y / N | On a card: accept / decline. While typing in the card: Ctrl+Enter accepts, Alt+N declines |
+| Y / N / C | On a card: accept / decline / chat about it first. While typing in the card: Ctrl+Enter accepts, Alt+N declines, Alt+C opens the chat |
 | Alt+L | Show or hide the inbox |
 | Alt+A | Show or hide the files Claude made in this thread |
 | Esc | Close the side panel or the settings window |
@@ -147,13 +147,14 @@ A card is one finished message: a LinkedIn note, a first mail, a follow-up on so
 - Click into the text and change it right there. No editor opens.
 - **Y** accepts: the text is copied and the person's page opens, if there is one. **N** declines. Either way the card is done and the next thing comes up.
 - A mail card has **Put in Gmail** and **Send** instead; using either accepts the card.
+- **C**, **Chat about it**: for a card you do not understand well enough to send yet. The card closes and a chat opens with its text in it as a file (a mail keeps Put in Gmail and Send), and Claude starts by explaining who it is to, why now, what it asks and what would follow. What you typed into the reason line becomes your first question.
 - **A line for your reason**, under the text, for either verdict: why not, or what the card got wrong ("this is outdated, we already met"). It is optional. It is kept with the decision, the queue and the next card run read it, and the next brain update files it: a reason as a rule about that kind of card, a correction as a fact in the note it concerns.
 
-A **proposal** is a third kind of card: a piece of work Claude offers to do in a thread for one of your projects or areas, such as research for a next step, a first draft, a timeline, or checking where something quiet stands. The text is the brief, editable like any card. **Accept and start** opens the thread in that project and Claude begins; decline, with a reason if you like, and it is not proposed again.
+A **proposal** is a third kind of card: a piece of work Claude offers to do in a thread for one of your projects or areas, such as research for a next step, a first draft, a timeline, or checking where something quiet stands. The text is the brief, editable like any card. **Accept and start** opens the thread in that project and Claude begins; or decline it.
 
 Cards are made in the background by a run that reads the vault and searches the web for the right person. It starts by itself when fewer than three unseen opportunity or proposal cards are left while you work the queue, at most every 45 minutes (six hours after a run that found no opportunity), or when you press "Look for opportunities". Each run makes up to three opportunity and proposal cards, at least one of them an opportunity: someone new, or a contact gone quiet; logistics with people you already work with is never one. Chase cards come on top, at most five a run, from rows in `Core/Waiting For.md` whose chase date has passed, and do not count towards the three.
 
-Nothing is proposed twice, whether you accepted or declined it. What you edited before accepting is recorded too, and both the queue and the next card run learn from it. Every card you decide on is one line in `cards/log.jsonl` in the data folder: what was proposed and why, to whom, on which channel, what you did with it and how, your reason, whether and how you edited it, the text as proposed and as accepted, when it was made and how long it waited.
+What you accepted or opened as a chat is never proposed again. A decline without a reason means "not now": after three weeks the card may come back, ideally changed. A decline with a reason is read: a reason against the thing itself (the person, the idea, the channel) keeps it away for good; one about timing or wording lets it come back after three weeks, fixed. What you edited before accepting is recorded too, and both the queue and the next card run learn from it. Every card you decide on is one line in `cards/log.jsonl` in the data folder: what was proposed and why, to whom, on which channel, what you did with it and how, your reason, whether and how you edited it, the text as proposed and as accepted, when it was made and how long it waited.
 
 ## Events
 

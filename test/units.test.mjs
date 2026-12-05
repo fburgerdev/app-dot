@@ -510,6 +510,27 @@ test('chases neither fill the stock nor take the opportunities\' places', async 
   assert.equal(stockCount([{ card: { type: 'chase' } }, { card: { type: 'chase' } }, { card: { type: 'opportunity' } }]), 1);
 });
 
+test('a card declined without a reason may come back; accepted ones and chats never', async () => {
+  const { cardHistory, AGAIN_DAYS } = await import('../server/cards.js');
+  const now = Date.UTC(2026, 11, 6);
+  const old = now - (AGAIN_DAYS + 1) * 86_400_000;
+  const recent = now - 86_400_000;
+  const { blocked, lines } = cardHistory([
+    { key: 'a', title: 'A', outcome: 'declined', ts: old },
+    { key: 'b', title: 'B', outcome: 'declined', ts: recent },
+    { key: 'c', title: 'C', outcome: 'declined', reason: 'never write to him', ts: old },
+    { key: 'd', title: 'D', outcome: 'accepted', ts: old },
+    { key: 'e', title: 'E', outcome: 'discussed', ts: old },
+    { key: 'f', title: 'F', outcome: 'declined', ts: old },
+    { key: 'f', title: 'F', outcome: 'accepted', ts: recent },
+  ], now);
+  assert.deepEqual([...blocked].sort(), ['b', 'd', 'e', 'f']);
+  assert.match(lines.find((l) => l.startsWith('- a ')), /without a reason; may be offered again/);
+  assert.match(lines.find((l) => l.startsWith('- b ')), /may come back from/);
+  assert.match(lines.find((l) => l.startsWith('- c ')), /never write to him; offer again only if/);
+  assert.equal(lines.length, 6, 'one line per card, its latest outcome');
+});
+
 test('the live line says what runs now; the steps say what was done', async () => {
   const { nowDoing } = await import('../server/runner.js');
   assert.equal(nowDoing('Ran npm test'), 'Running npm test');

@@ -2472,6 +2472,8 @@ async function renderCard(t) {
       const out = await api('POST', `/api/threads/${t.id}/card`, { outcome, reason: reason.value });
       S.threads.set(t.id, out.thread);
       if (out.started) S.threads.set(out.started.id, out.started);
+      // A chat about the card: he goes straight into it, where Claude is already explaining.
+      if (outcome === 'discussed' && out.started) { toast('Opened as a chat. Claude is explaining it.'); openThread(out.started.id); return; }
       toast(outcome !== 'accepted' ? 'Declined.' : work ? 'Accepted. Claude has started on it.' : 'Accepted. The text is copied.');
       advance(t.id);
     } catch (err) { toast(err.message); }
@@ -2519,10 +2521,13 @@ async function renderCard(t) {
       bodyEl = h('div', {}, view, area);
     }
   }
-  const buttons = decided ? h('p', { class: 'card-done' }, `You ${card.outcome || 'decided'} this${card.how ? ` (${card.how})` : ''}.${card.reason ? ` You wrote: “${card.reason}”` : ''}`)
+  const buttons = decided ? h('p', { class: 'card-done' }, card.outcome === 'discussed' ? 'You opened this as a chat' : `You ${card.outcome || 'decided'} this${card.how ? ` (${card.how})` : ''}`,
+      card.outcome === 'discussed' && card.started && S.threads.has(card.started) ? [' (', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openThread(card.started); } }, 'open it'), ')'] : null,
+      `.${card.reason ? ` You wrote: “${card.reason}”` : ''}`)
     : h('div', { class: 'card-actions' },
       parseMail(raw) ? null : h('button', { class: 'btn btn-send', type: 'button', onclick: () => decide('accepted') }, work ? 'Accept and start ' : 'Accept and copy ', kbd('Y')),
       h('button', { class: 'btn', type: 'button', onclick: () => decide('declined') }, 'Decline ', kbd('N')),
+      h('button', { class: 'btn', type: 'button', title: 'Not sure yet? Claude explains it in a chat, with the text in it, and you decide there. What you typed as your reason becomes your question.', onclick: () => decide('discussed') }, 'Chat about it ', kbd('C')),
       h('span', { class: 'card-hint' }, parseMail(raw) ? 'Putting it in Gmail or sending it accepts the card.' : phone.matches ? 'Edit the text first if you like. Swipe right to accept, left to decline.' : 'Edit the text first if you like. While typing: Ctrl+Enter accepts.'),
     );
   S.cardDecide = decided ? null : decide;
@@ -3834,7 +3839,7 @@ function fillKeys(body) {
       ['Ctrl Enter', 'Send and done: the message is kept for the brain update and the thread closes, with no answer from Claude'],
       ['Alt Enter', 'Send into a spin-off: a new thread that starts as a copy of this one'],
     ],
-    Threads: [['Y / N', 'On a card: accept / decline (Alt Y, Alt N or Ctrl Enter while typing)']],
+    Threads: [['Y / N / C', 'On a card: accept / decline / chat about it first (Alt Y, Alt N, Alt C or Ctrl Enter while typing)']],
     'Showing and hiding': [['Ctrl K', 'Search every thread, or run a command'], ['Esc', 'Close the side panel or this window']],
   };
   const mine = S.settings.keys || {};
@@ -5072,6 +5077,8 @@ window.addEventListener('keydown', (e) => {
     const decline = (plain && e.key.toLowerCase() === 'n') || (e.altKey && e.code === 'KeyN' && typing());
     if (accept && !S.cardIsMail) { e.preventDefault(); S.cardDecide('accepted'); return; }
     if (decline) { e.preventDefault(); S.cardDecide('declined'); return; }
+    const discuss = (plain && e.key.toLowerCase() === 'c') || (e.altKey && e.code === 'KeyC' && typing());
+    if (discuss) { e.preventDefault(); S.cardDecide('discussed'); return; }
   }
   // Search and commands: Ctrl K (or Cmd K), from anywhere.
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); if (!e.repeat) togglePalette(); return; }

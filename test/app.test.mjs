@@ -459,6 +459,21 @@ test('cards: made in the background, edited in place, accepted or declined, neve
   await until(async () => ((await state()).cards.running ? null : true), 'second run done');
   assert.equal((await state()).threads.filter((t) => t.kind === 'event').length, 2);
   assert.ok((await state()).threads.length >= threadsBefore);
+
+  // A card he does not understand well enough to send: it becomes a chat, with the mail in it.
+  const unsure = (await state()).threads.find((t) => t.kind === 'card' && t.state === 'ready' && t.card?.channel === 'mail');
+  assert.ok(unsure, 'the second run made a new mail card');
+  const talked = (await call('POST', `/api/threads/${unsure.id}/card`, { outcome: 'discussed', reason: 'who is this office again?' })).data;
+  assert.equal(talked.thread.card.outcome, 'discussed');
+  assert.equal(talked.thread.card.how, 'opened as a chat');
+  assert.equal(talked.started.kind, 'chat');
+  assert.equal(talked.thread.card.started, talked.started.id);
+  const chat = await until(async () => { const x = await thread(talked.started.id); return x.messages.length ? x : null; }, 'the chat about the card');
+  assert.ok(!chat.thread.spunFrom, 'not a spin-off');
+  assert.ok(chat.artifacts.some((a) => a.name === 'Message.md'), 'the mail came along');
+  assert.match(chat.messages[0].text, /who is this office again\?/, 'his reason is his question');
+  const logged = fs.readFileSync(path.join(data, 'cards', 'log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).at(-1);
+  assert.equal(logged.outcome, 'discussed');
 });
 
 test('the outline knows paused projects and when each was dealt with; threads start on all of a kind at once', async () => {
