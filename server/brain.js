@@ -165,9 +165,39 @@ export function refresh({ force = false } = {}) {
   });
 }
 
+// Commits as "author time + subject", the part of a commit a history rewrite keeps.
+async function commitKeys(dir, range) {
+  const out = await git(dir, ['log', '--no-merges', '--reverse', '--format=%H%x09%at%x09%s', range]);
+  return out.split('\n').filter(Boolean).map((line) => {
+    const [hash, ...rest] = line.split('\t');
+    return { hash, key: rest.join('\t') };
+  });
+}
+
 async function rebaseOnto(dir, branch) {
+  const upstream = `origin/${branch}`;
+  // GitHub's history may have been rewritten (a secrets purge, 06-12-2026): then every
+  // commit of the clone is there under a new hash, and a rebase would replay hundreds of
+  // them onto their own rewritten copies and conflict. Drop the ones GitHub already holds
+  // (same author time and subject) and keep only what is really the app's own.
+  const mine = await commitKeys(dir, `${upstream}..HEAD`);
+  const theirs = new Set((await commitKeys(dir, `HEAD..${upstream}`)).map((c) => c.key));
+  const own = mine.filter((c) => !theirs.has(c.key));
+  if (own.length < mine.length) {
+    const before = (await git(dir, ['rev-parse', 'HEAD'])).trim();
+    log(`brain: GitHub's history was rewritten; ${mine.length - own.length} commit(s) are already there under new hashes, keeping ${own.length} of the app's own`);
+    await git(dir, ['reset', '--hard', '--quiet', upstream]);
+    try {
+      for (const c of own) await git(dir, ['cherry-pick', c.hash]);
+    } catch (err) {
+      await gitOk(dir, ['cherry-pick', '--abort']);
+      await git(dir, ['reset', '--hard', '--quiet', before]);
+      throw new Error(`the app's commit conflicts with a newer one on GitHub (${err.message})`);
+    }
+    return;
+  }
   try {
-    await git(dir, ['rebase', '--quiet', `origin/${branch}`]);
+    await git(dir, ['rebase', '--quiet', upstream]);
   } catch (err) {
     await gitOk(dir, ['rebase', '--abort']);
     throw new Error(`the app's commit conflicts with a newer one on GitHub (${err.message})`);
