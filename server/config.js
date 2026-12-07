@@ -190,6 +190,7 @@ const DEFAULTS = {
     clientId: '',
     clientSecret: '',
   },
+  outlook: { clientId: '', clientSecret: '' },
 
   // Calling the inbox from a phone, through Twilio. Off until set up; see docs/calling.md.
   voice: {
@@ -234,7 +235,7 @@ export function loadConfig() {
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(DEFAULTS, null, 2) + '\n');
   }
   const config = { ...DEFAULTS, ...stored };
-  for (const key of ['google', 'voice', 'queue', 'cards', 'report', 'github', 'repair', 'limits', 'leftOver', 'autoRetry', 'ci']) config[key] = { ...DEFAULTS[key], ...(stored[key] || {}) };
+  for (const key of ['google', 'outlook', 'voice', 'queue', 'cards', 'report', 'github', 'repair', 'limits', 'leftOver', 'autoRetry', 'ci']) config[key] = { ...DEFAULTS[key], ...(stored[key] || {}) };
   const piper = stored.voice?.piper || {};
   config.voice.piper = { ...DEFAULTS.voice.piper, ...piper, voices: { ...DEFAULTS.voice.piper.voices, ...(piper.voices || {}) } };
   if (process.env.APP_AI_PORT) config.port = Number(process.env.APP_AI_PORT);

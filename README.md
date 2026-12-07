@@ -96,6 +96,7 @@ Only the first row is required. Everything else adds one feature and can be left
 | Threads and state kept on GitHub, and taken over by another computer | A second, private repo as `dataRepo` (leave it empty to keep everything local) | [manual: state](docs/manual.md#where-things-are-and-how-the-state-is-saved) |
 | The app starting with Windows and updating itself | Double-click `deploy\windows\install-autostart.cmd` once | [laptop.md](docs/laptop.md) |
 | Gmail and Calendar (mail cards that send, events, mail threads) | Your own Google Cloud OAuth client, about 10 minutes, free | [google.md](docs/google.md) |
+| Outlook inbox (read mail from multiple Microsoft accounts) | A Microsoft Entra app registration | [outlook.md](docs/outlook.md) |
 | The app on your phone, and the Talk page with speech | Tailscale on both devices, plus `tailscale serve` and `allowedHosts` (speech needs https) | [pi.md](docs/pi.md#without-a-pi-reaching-the-laptop-from-the-phone) |
 | Work going on while the laptop sleeps | A Raspberry Pi 4/5 (64-bit) with Tailscale, the systemd units in `deploy/`, and `remote` in the laptop's config | [pi.md](docs/pi.md), [laptop.md](docs/laptop.md) |
 | Better listening and a real voice on Talk | A Groq key (Whisper); Piper on the server; an OpenAI key as an option | [voice.md](docs/voice.md) |

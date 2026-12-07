@@ -1117,6 +1117,14 @@ a.wikilink-path code { color: var(--work); text-decoration: underline dashed rgb
 .conn-state { font-weight: 400; font-size: 13px; color: var(--muted); }
 .conn-state.is-on { color: var(--done); }
 .foot-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.outlook-inbox { display: grid; gap: 8px; width: 100%; }
+.outlook-inbox > button { justify-self: start; }
+.outlook-inbox > button[hidden] { display: none; }
+.outlook-inbox > [role="status"]:empty { display: none; }
+.outlook-message { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.outlook-message summary { cursor: pointer; }
+.outlook-message summary span { display: block; }
+.outlook-body { white-space: pre-wrap; user-select: text; }
 
 /* ---------- motion ----------
    Everything here answers something you did: a thread opening, a panel sliding, a

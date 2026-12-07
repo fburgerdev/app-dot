@@ -3241,6 +3241,7 @@ function openSettings(tab = S.settingsTab) {
   if (tab === 'stats') return fillStats(els.settingsBody, token);
   if (tab === 'layout') return fillLayout(els.settingsBody);
   if (tab === 'system') return fillSystem(els.settingsBody, token);
+  if (tab === 'outlook') return fillOutlook(els.settingsBody, token);
   return fillConnections(els.settingsBody, token);
 }
 
@@ -3527,6 +3528,7 @@ async function fillConnections(body, token) {
       note('This needs a Google client id and secret in config.json first. The steps are in docs/google.md in the app’s folder; they take about ten minutes, once.')));
   }
 
+  body.append(outlookConnection(c.outlook));
   body.append(secretsBlock());
 
   const v = c.voice;
@@ -3534,6 +3536,113 @@ async function fillConnections(body, token) {
     note(v.ready ? 'Call your Twilio number from one of your allowed phones.'
       : v.enabled ? `Switched on, but config.json still lacks: ${v.missing.join(', ')}. See docs/calling.md.`
         : 'Off. The Talk page does the same from your phone’s browser, for free. A real phone number needs Twilio: docs/calling.md.')));
+}
+
+function outlookConnection(outlook = { configured: false, accounts: [] }) {
+  const { configured, accounts } = outlook;
+  if (!configured) {
+    return connBlock('Outlook', { text: 'not set up' },
+      connNote('Add your Microsoft app registration to config.json. See docs/outlook.md.'));
+  }
+  const connect = h('button', { class: 'btn btn-brain', type: 'button', onclick: async () => {
+    connect.disabled = true;
+    try {
+      const { url } = await api('POST', '/api/outlook/connect', { origin: location.origin });
+      location.assign(url);
+    } catch (err) {
+      toast(err.message);
+      connect.disabled = false;
+    }
+  } }, accounts.length ? 'Connect another account' : 'Connect Outlook');
+  return connBlock('Outlook', { on: accounts.length > 0, text: accounts.length ? 'connected' : 'not connected' },
+    accounts.map(({ id, email }) => h('div', { class: 'foot-links' }, h('span', {}, email),
+      h('button', { class: 'link', type: 'button', 'aria-label': `Disconnect ${email}`, onclick: async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await api('POST', `/api/outlook/${encodeURIComponent(id)}/disconnect`, {});
+          openSettings('connections');
+        } catch (err) {
+          toast(err.message);
+          button.disabled = false;
+        }
+      } }, 'Disconnect'))),
+    h('div', { class: 'foot-links' }, connect,
+      accounts.length ? h('button', { class: 'btn', type: 'button', onclick: () => openSettings('outlook') }, 'Open Outlook inbox') : null));
+}
+
+async function fillOutlook(body, token) {
+  const c = await loadConnections(body, token, 'Outlook inbox');
+  if (!c) return;
+  const accounts = c.outlook?.accounts || [];
+  if (!accounts.length) {
+    body.append(connNote('Connect a Microsoft account to read its inbox.'),
+      h('button', { class: 'btn', type: 'button', onclick: () => openSettings('connections') }, 'Connections'));
+    return;
+  }
+  const account = h('select', { 'aria-label': 'Outlook account' },
+    accounts.map(({ id, email }) => h('option', { value: id }, email)));
+  const content = h('div', { class: 'outlook-inbox' });
+  const refresh = () => {
+    const inbox = h('div', { class: 'outlook-inbox' });
+    content.replaceChildren(inbox);
+    showOutlookInbox(inbox, account.value);
+  };
+  account.addEventListener('change', refresh);
+  body.append(h('div', { class: 'foot-links' }, account,
+    h('button', { class: 'btn', type: 'button', onclick: refresh }, 'Refresh')), content);
+  refresh();
+}
+
+function showOutlookInbox(container, id) {
+  const base = `/api/outlook/${encodeURIComponent(id)}/inbox`;
+  const list = h('div', { class: 'outlook-inbox' });
+  const status = h('p', { class: 'panel-note', role: 'status' });
+  const more = h('button', { class: 'btn', type: 'button', hidden: true, onclick: () => load() }, 'Load older mail');
+  let next = '';
+  async function load() {
+    more.disabled = true;
+    status.textContent = 'Fetching mail…';
+    try {
+      const page = await api('GET', next ? `${base}?${new URLSearchParams({ next })}` : base);
+      for (const mail of page.messages) list.append(outlookMessage(base, mail));
+      next = page.next;
+      more.hidden = !next;
+      more.textContent = 'Load older mail';
+      status.textContent = list.childElementCount ? '' : 'This inbox is empty.';
+    } catch (err) {
+      status.textContent = err.message;
+      more.hidden = false;
+      more.textContent = 'Retry';
+    } finally {
+      more.disabled = false;
+    }
+  }
+  container.append(list, status, more);
+  load();
+}
+
+function outlookMessage(base, mail) {
+  const sender = mail.from?.emailAddress;
+  const message = h('p', { class: 'outlook-body', role: 'status' }, mail.bodyPreview);
+  const entry = h('details', { class: 'outlook-message' },
+    h('summary', {}, h('strong', {}, mail.subject || '(no subject)'),
+      h('span', { class: 'panel-note' }, [sender?.name || sender?.address, mail.receivedDateTime && stamp(mail.receivedDateTime)].filter(Boolean).join(' · '))),
+    message);
+  let requested = false;
+  entry.addEventListener('toggle', async () => {
+    if (!entry.open || requested) return;
+    requested = true;
+    message.textContent = mail.bodyPreview || 'Fetching message…';
+    try {
+      const { text } = await api('GET', `${base}/${encodeURIComponent(mail.id)}`);
+      message.textContent = text || '(no message text)';
+    } catch (err) {
+      message.textContent = err.message;
+      requested = false;
+    }
+  });
+  return entry;
 }
 
 // Secrets (Florian, 01-12-2026): an API key or a code goes in here, never into a thread.
@@ -4005,6 +4114,7 @@ function paletteCommands() {
     { title: 'Layout: pick on the page what to hide', run: () => startArranging() },
     settingsTab('general', 'General (look, quick select default, sleep time)'), settingsTab('layout', 'Layout (what shows, button order, your own buttons)'), settingsTab('keys', 'Shortcuts'),
     settingsTab('queue', 'Queue'), settingsTab('connections', 'Connections'), settingsTab('stats', 'Stats'), settingsTab('system', 'System'),
+    { title: 'Outlook inbox', run: () => openSettings('outlook') },
     { title: 'Talk to the host', run: () => { location.href = '/walk'; } },
   ].filter(Boolean);
 }
@@ -5338,7 +5448,9 @@ function connect() {
   on('queue', (q) => { S.queue = q; renderRail(); renderComposer(); });
   on('cards', (c) => { const said = S.cards?.lastError; S.cards = c; renderRail(); if (c.lastError && c.lastError !== said) toast(`Looking for opportunities failed: ${c.lastError}`); });
   on('report', onReports);
-  on('connections', () => { if (els.settings.open && S.settingsTab === 'connections') openSettings('connections'); });
+  on('connections', () => {
+    if (els.settings.open && ['connections', 'outlook'].includes(S.settingsTab)) openSettings(S.settingsTab);
+  });
   // The event itself says "applying" a moment before the restart; the fetch may not get through.
   on('update', (u) => { updateNow = { ...updateNow, ...u }; renderUpdate(); checkUpdate(); });
   // The page listens first and reads the state second, so nothing that happens in
@@ -5373,7 +5485,11 @@ function connect() {
       setInterval(renderRail, 30_000);
       setInterval(loadProjects, 5 * 60_000);
       // Back from signing in with Google: show that it worked.
-      if (new URLSearchParams(location.search).has('google')) { history.replaceState(null, '', '/'); openSettings('connections'); }
+      const query = new URLSearchParams(location.search);
+      if (query.has('google') || query.has('outlook')) {
+        history.replaceState(null, '', '/');
+        openSettings(query.has('outlook') ? 'outlook' : 'connections');
+      }
     } else if (S.current && S.threads.has(S.current)) {
       refreshThread();
     } else if (S.current) {
