@@ -13,6 +13,7 @@ import * as runner from './runner.js';
 import * as stack from './stack.js';
 import * as extraction from './extract.js';
 import * as google from './google.js';
+import { createOutlook } from './outlook.js';
 import { initReads, logRead } from './reads.js';
 import * as queue from './queue.js';
 import * as cards from './cards.js';
@@ -61,6 +62,7 @@ repos.initRepos(config);
 runner.initRunner(config);
 extraction.initExtraction(config);
 google.initGoogle(config);
+const outlook = createOutlook(config.outlook, path.join(DATA_DIR, 'outlook-tokens.json'));
 initReads(config);
 speech.initSpeech(config);
 queue.initQueue(config);
@@ -265,6 +267,7 @@ function publicConfig(req) {
 function connections(req) {
   return {
     google: google.googleStatus(),
+    outlook: outlook.status(),
     voice: voiceStatus(config),
     remote: { local: isLocal(req), allowedHosts: config.allowedHosts || [] },
     data: datasync.dataSyncStatus(),
@@ -423,6 +426,65 @@ app.get('/auth/google/callback', async (req, res) => {
 app.post('/api/google/disconnect', (req, res) => {
   google.disconnect();
   res.json(connections(req));
+});
+
+// The browser's origin can be localhost while the Pi answers the API.
+const outlookCallback = '/api/outlook/callback';
+const outlookCookie = 'dot_outlook_state';
+app.use('/api/outlook', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
+app.post('/api/outlook/connect', (req, res) => {
+  try {
+    const origin = new URL(req.body?.origin);
+    if (origin.origin !== req.body.origin || (req.headers.origin && req.headers.origin !== origin.origin) ||
+        (origin.protocol !== 'https:' &&
+        !(origin.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(origin.hostname)))) {
+      return res.status(400).json({ error: 'Open dot at its HTTPS address or on localhost to connect Outlook.' });
+    }
+    const { state, url } = outlook.start(`${origin.origin}${outlookCallback}`);
+    res.cookie(outlookCookie, state, {
+      httpOnly: true, sameSite: 'lax', secure: origin.protocol === 'https:', path: outlookCallback, maxAge: 600_000,
+    });
+    res.json({ url });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get(outlookCallback, async (req, res) => {
+  const browserState = /(?:^|;\s*)dot_outlook_state=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+  try {
+    await outlook.finish({ browserState, state: String(req.query.state || ''), code: String(req.query.code || '') });
+    store.events.emit('connections', connections(req));
+    res.redirect('/?outlook=connected');
+  } catch (err) {
+    res.status(400).type('text').send(`${err.message} Return to dot to try again.`);
+  }
+});
+
+app.post('/api/outlook/:account/disconnect', (req, res) => {
+  outlook.disconnect(req.params.account);
+  store.events.emit('connections', connections(req));
+  res.json(outlook.status());
+});
+
+app.get('/api/outlook/:account/inbox', async (req, res) => {
+  try {
+    res.json(await outlook.inbox(req.params.account, String(req.query.next || '')));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/outlook/:account/inbox/:message', async (req, res) => {
+  try {
+    res.json(await outlook.message(req.params.account, req.params.message));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 app.get('/api/events', (req, res) => {

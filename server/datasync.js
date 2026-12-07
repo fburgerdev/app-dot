@@ -5,7 +5,7 @@
 // threads and their files, water levels, pads, the mood line and what the queue has
 // learned.
 //
-// Never committed: config.json and google-token.json (they hold secrets), the brain
+// Never committed: config.json and mail tokens (they hold secrets), the brain
 // clone (it has its own repo), logs, and the working files of brain updates.
 //
 // Two computers (the laptop and the Pi) share this repo. Whoever pushes second first
@@ -31,6 +31,7 @@ export const IGNORE = [
   '# Secrets and machine-local files. Never commit these.',
   'config.json',
   'google-token.json',
+  'outlook-tokens.json',
   '*.agekey',
   '/brain/',
   'log.txt',
